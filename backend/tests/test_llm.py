@@ -1,37 +1,35 @@
-from app.llm.openrouter import OpenRouterChessModel
-from app.llm.huggingface import HuggingFaceChessModel
+import pytest
 
-def main():
-    model = HuggingFaceChessModel(model_name="openai/gpt-oss-120b:groq") 
+from app.llm.base import AIProviderError
+from app.llm.groq import parse_model_decision
+from chessmind_policy import PolicyCandidate
 
-    fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
-    legal_moves = [
-        "a2a3",
-        "a2a4",
-        "b2b3",
-        "b2b4",
-        "c2c3",
-        "c2c4",
-        "d2d3",
-        "d2d4",
-        "e2e3",
-        "e2e4",
-        "f2f3",
-        "f2f4",
-        "g2g3",
-        "g2g4",
-        "h2h3",
-        "h2h4",
+def test_groq_response_must_choose_a_candidate_and_explain_it():
+    candidates = [
+        PolicyCandidate(move="e7e5", score=1.2),
+        PolicyCandidate(move="c7c5", score=0.8),
     ]
 
-    move = model.get_move(
-        fen,
-        legal_moves,
+    decision = parse_model_decision(
+        '{"move": "e7e5", "explanation": "  I am taking the center.  "}',
+        candidates,
     )
 
-    print("Model selected:", move)
+    assert decision.move == "e7e5"
+    assert decision.explanation == "I am taking the center."
 
 
-if __name__ == "__main__":
-    main()
+@pytest.mark.parametrize(
+    "content",
+    [
+        "not json",
+        '{"move": "d7d5", "explanation": "I am taking the center."}',
+        '{"move": "e7e5", "explanation": ""}',
+    ],
+)
+def test_groq_response_rejects_malformed_or_unsupported_decisions(content):
+    candidates = [PolicyCandidate(move="e7e5", score=1.2)]
+
+    with pytest.raises(AIProviderError):
+        parse_model_decision(content, candidates)
